@@ -1,0 +1,6 @@
+{
+  "name": "La Tiama: sector I | Psicología Social - UNELMLK",
+  "description": "Portal comunitario y registro psicosocial de la Sección 41401 de Psicología Social - UNELMLK en La Tiama: sector I.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

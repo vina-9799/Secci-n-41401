@@ -5,6 +5,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  updateProfile,
   type UserCredential,
 } from 'firebase/auth';
 import {
@@ -14,6 +15,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   increment,
   initializeFirestore,
@@ -29,7 +31,31 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
-import type { ReactionType, UserProfile, WallComment } from './types';
+import type {
+  ReactionType,
+  RegisteredMemberInfo,
+  UserProfile,
+  WallComment,
+} from './types';
+
+export const ADMIN_EMAILS = [
+  'ysamarycsv@gmail.com',
+  'seccion41401psicologiasocial@gmail.com',
+] as const;
+export const NAME_CHANGE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return (ADMIN_EMAILS as readonly string[]).includes(normalized);
+}
+
+export function detectAuthProvider(
+  fbUser?: { providerData?: { providerId?: string | null }[] } | null,
+): 'password' | 'google' {
+  const hasPassword = fbUser?.providerData?.some((p) => p.providerId === 'password');
+  return hasPassword ? 'password' : 'google';
+}
 
 const app = initializeApp(firebaseConfig);
 let dbInstance: Firestore;
@@ -231,6 +257,11 @@ export async function loadFirebaseUserProfile(uid: string): Promise<UserProfile 
 
   const pub = publicSnap.data();
   const priv = privateSnap.exists() ? privateSnap.data() : undefined;
+  const nameUpdatedTs = pub.nameUpdatedAt;
+  const nameUpdatedAtMs =
+    nameUpdatedTs && typeof nameUpdatedTs.toMillis === 'function'
+      ? nameUpdatedTs.toMillis()
+      : undefined;
 
   return {
     id: uid,
@@ -239,6 +270,8 @@ export async function loadFirebaseUserProfile(uid: string): Promise<UserProfile 
     role: clampString(pub.role, 60, 'Estudiante UNELMLK'),
     avatarId: sanitizeAvatarId(pub.avatarId),
     emailVerified: Boolean(priv?.emailVerified ?? auth.currentUser.emailVerified),
+    authProvider: detectAuthProvider(auth.currentUser),
+    nameUpdatedAtMs,
   };
 }
 
@@ -312,6 +345,8 @@ async function runSyncFirebaseUserProfile(input: {
       displayName: safeName,
       role: safeRole,
       avatarId: safeAvatarId,
+      isOnline: true,
+      lastSeenAt: serverTimestamp(),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -369,6 +404,7 @@ async function runSyncFirebaseUserProfile(input: {
       }
     }
 
+    const provider = detectAuthProvider(auth.currentUser);
     return {
       id: input.uid,
       name: safeName,
@@ -376,6 +412,7 @@ async function runSyncFirebaseUserProfile(input: {
       role: safeRole,
       avatarId: safeAvatarId,
       emailVerified: Boolean(input.emailVerified),
+      authProvider: provider,
     };
   }
 
@@ -388,6 +425,7 @@ async function runSyncFirebaseUserProfile(input: {
       role: safeRole,
       avatarId: safeAvatarId,
       emailVerified: Boolean(input.emailVerified),
+      authProvider: detectAuthProvider(auth.currentUser),
     }
   );
 }
@@ -407,6 +445,73 @@ export async function updateFirebaseAvatar(uid: string, avatarId: string): Promi
     handleFirestoreError(error, OperationType.UPDATE, publicPath);
   }
   return safeAvatarId;
+}
+
+export async function updateFirebaseDisplayName(
+  uid: string,
+  newName: string,
+): Promise<{ name: string; nameUpdatedAtMs: number }> {
+  const current = auth.currentUser;
+  if (!current || current.uid !== uid || !current.emailVerified || !VALID_ID_PATTERN.test(uid)) {
+    throw new Error('Debes tener la sesión verificada para cambiar tu nombre de usuario.');
+  }
+
+  const trimmed = newName.trim().slice(0, 60);
+  if (!trimmed) {
+    throw new Error('Escribe un nombre de usuario válido.');
+  }
+
+  const publicRef = doc(db, 'users', uid);
+  const publicPath = `users/${uid}`;
+
+  let snap;
+  try {
+    snap = await getDocWithOfflineRetry(publicRef);
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      throw new FirestoreOfflineError();
+    }
+    handleFirestoreError(error, OperationType.GET, publicPath);
+  }
+
+  if (snap.exists()) {
+    const data = snap.data();
+    const currentDbName = typeof data.displayName === 'string' ? data.displayName.trim() : '';
+    if (currentDbName === trimmed) {
+      throw new Error('El nombre de usuario ingresado es igual al actual.');
+    }
+    const lastTs = data.nameUpdatedAt;
+    if (lastTs && typeof lastTs.toMillis === 'function') {
+      const elapsed = Date.now() - lastTs.toMillis();
+      if (elapsed < NAME_CHANGE_COOLDOWN_MS) {
+        const remainingDays = Math.max(
+          1,
+          Math.ceil((NAME_CHANGE_COOLDOWN_MS - elapsed) / (24 * 60 * 60 * 1000)),
+        );
+        throw new Error(
+          `Solo puedes cambiar tu nombre de usuario una vez cada 30 días. Podrás cambiarlo nuevamente en ${remainingDays} ${remainingDays === 1 ? 'día' : 'días'}.`,
+        );
+      }
+    }
+  }
+
+  try {
+    await updateDoc(publicRef, {
+      displayName: trimmed,
+      nameUpdatedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await updateProfile(current, { displayName: trimmed }).catch(() => undefined);
+    return {
+      name: trimmed,
+      nameUpdatedAtMs: Date.now(),
+    };
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      throw new FirestoreOfflineError();
+    }
+    handleFirestoreError(error, OperationType.UPDATE, publicPath);
+  }
 }
 
 export async function deleteFirebaseUserAccount(): Promise<void> {
@@ -457,6 +562,144 @@ export async function fetchRegisteredCount(): Promise<number> {
     return typeof val === 'number' && val >= 0 ? val : 0;
   } catch {
     return 0;
+  }
+}
+
+export function subscribeToRegisteredCount(onData: (count: number) => void): () => void {
+  return onSnapshot(
+    doc(db, 'stats', 'community'),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(0);
+        return;
+      }
+      const val = snap.data()?.registeredCount;
+      onData(typeof val === 'number' && val >= 0 ? val : 0);
+    },
+    () => {
+      // ignore transient offline/listener issues on public counter
+    },
+  );
+}
+
+export async function updateUserPresence(uid: string, isOnline: boolean): Promise<void> {
+  const current = auth.currentUser;
+  if (
+    !current ||
+    current.uid !== uid ||
+    !current.emailVerified ||
+    !VALID_ID_PATTERN.test(uid)
+  ) {
+    return;
+  }
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      isOnline,
+      lastSeenAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Presence updates should degrade silently without throwing uncaught UI errors
+  }
+}
+
+export function subscribeToRegisteredMembers(
+  onData: (members: RegisteredMemberInfo[]) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  const usersRef = collection(db, 'users');
+  const q = query(usersRef, orderBy('createdAt', 'asc'), limit(50));
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const members: RegisteredMemberInfo[] = snapshot.docs.map((snap) => {
+        const d = snap.data();
+        const createdTs = d.createdAt;
+        const seenTs = d.lastSeenAt ?? d.updatedAt ?? d.createdAt;
+        const createdAtMs =
+          createdTs && typeof createdTs.toMillis === 'function' ? createdTs.toMillis() : 0;
+        const lastSeenAtMs =
+          seenTs && typeof seenTs.toMillis === 'function' ? seenTs.toMillis() : 0;
+        return {
+          uid: snap.id,
+          displayName: clampString(d.displayName, 60, 'Participante'),
+          role: clampString(d.role, 60, 'Estudiante UNELMLK'),
+          avatarId: sanitizeAvatarId(d.avatarId),
+          isOnline: Boolean(d.isOnline),
+          lastSeenAtMs,
+          createdAtMs,
+        };
+      });
+      onData(members);
+    },
+    (error) => {
+      if (onError) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      handleFirestoreError(error, OperationType.LIST, 'users');
+    },
+  );
+}
+
+export async function adminDeleteMemberRecord(targetUid: string): Promise<number> {
+  const current = auth.currentUser;
+  if (
+    !current ||
+    !current.emailVerified ||
+    !isAdminEmail(current.email) ||
+    !VALID_ID_PATTERN.test(targetUid)
+  ) {
+    throw new Error('Solo la cuenta administradora verificada puede limpiar registros.');
+  }
+
+  const targetPath = `users/${targetUid}`;
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'users', targetUid, 'private', 'info'));
+    batch.delete(doc(db, 'users', targetUid));
+    await batch.commit();
+
+    const remainingSnap = await getDocs(query(collection(db, 'users'), limit(50)));
+    const nextCount = remainingSnap.size;
+    await setDoc(doc(db, 'stats', 'community'), {
+      registeredCount: nextCount,
+      updatedAt: serverTimestamp(),
+    });
+    return nextCount;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, targetPath);
+  }
+}
+
+export async function adminClearOtherMemberRecords(keepUid?: string): Promise<number> {
+  const current = auth.currentUser;
+  if (!current || !current.emailVerified || !isAdminEmail(current.email)) {
+    throw new Error('Solo la cuenta administradora verificada puede limpiar registros.');
+  }
+
+  try {
+    const snap = await getDocs(query(collection(db, 'users'), limit(50)));
+    const targets = snap.docs.filter((d) => !keepUid || d.id !== keepUid);
+    if (targets.length > 0) {
+      const batch = writeBatch(db);
+      for (const item of targets) {
+        batch.delete(doc(db, 'users', item.id, 'private', 'info'));
+        batch.delete(doc(db, 'users', item.id));
+      }
+      await batch.commit();
+    }
+
+    const remainingSnap = await getDocs(query(collection(db, 'users'), limit(50)));
+    const nextCount = remainingSnap.size;
+    await setDoc(doc(db, 'stats', 'community'), {
+      registeredCount: nextCount,
+      updatedAt: serverTimestamp(),
+    });
+    return nextCount;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'users');
   }
 }
 
@@ -526,6 +769,11 @@ export async function postWallComment(input: {
   if (!current || !current.emailVerified || !VALID_ID_PATTERN.test(current.uid)) {
     throw new Error('Debes verificar tu correo para publicar mensajes.');
   }
+  if (detectAuthProvider(current) !== 'password' && !isAdminEmail(current.email)) {
+    throw new Error(
+      'Solo las cuentas registradas y verificadas con correo electrónico pueden escribir en el foro.',
+    );
+  }
 
   const cleanMessage = input.message.trim().slice(0, 500);
   if (!cleanMessage) {
@@ -564,6 +812,11 @@ export async function toggleCommentReaction(
     !VALID_ID_PATTERN.test(commentId)
   ) {
     throw new Error('Debes verificar tu correo para reaccionar.');
+  }
+  if (detectAuthProvider(current) !== 'password' && !isAdminEmail(current.email)) {
+    throw new Error(
+      'Solo las cuentas registradas y verificadas con correo electrónico pueden reaccionar en el foro.',
+    );
   }
 
   const path = `comments/${commentId}`;

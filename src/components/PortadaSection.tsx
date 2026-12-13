@@ -11,13 +11,20 @@ import {
   Users,
 } from 'lucide-react';
 import { ALL_AVATARS, ASSETS } from '../data/initialData';
-import type { UserProfile, UserRole, VipAvailability } from '../types';
+import type {
+  RegisteredMemberInfo,
+  UserProfile,
+  UserRole,
+  VipAvailability,
+} from '../types';
 import { AvatarBadge } from './AvatarBadge';
 
 interface PortadaSectionProps {
   user: UserProfile | null;
   vipAvailability: VipAvailability;
   registeredCount: number;
+  registeredMembers: RegisteredMemberInfo[];
+  isAdmin: boolean;
   isSubmitting: boolean;
   verifiedRedirectEmail?: string | null;
   accountDeletedNotice?: string | null;
@@ -39,12 +46,33 @@ interface PortadaSectionProps {
   onCheckVerification: () => Promise<string | null>;
   onResetPendingRegistration: () => void;
   onDeleteAccount: () => Promise<string | null>;
+  onAdminDeleteMember: (targetUid: string) => Promise<void>;
+  onAdminClearOtherMembers: () => Promise<void>;
   onContinue: () => void;
+}
+
+const ONLINE_THRESHOLD_MS = 5 * 60 * 1000;
+
+function formatRelativeLastSeen(lastSeenAtMs: number, nowMs: number): string {
+  if (!lastSeenAtMs) return 'Sin actividad reciente';
+  const diffMin = Math.max(0, Math.floor((nowMs - lastSeenAtMs) / 60_000));
+  if (diffMin < 1) return 'Activo hace unos segundos';
+  if (diffMin < 60) return `Visto hace ${diffMin} min`;
+  const diffHours = Math.floor(diffHoursOrMin(diffMin));
+  if (diffHours < 24) return `Visto hace ${diffHours} h`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `Visto hace ${diffDays} d`;
+}
+
+function diffHoursOrMin(minutes: number): number {
+  return minutes / 60;
 }
 
 export function PortadaSection({
   user,
   registeredCount,
+  registeredMembers,
+  isAdmin,
   isSubmitting,
   verifiedRedirectEmail,
   accountDeletedNotice,
@@ -55,6 +83,8 @@ export function PortadaSection({
   onCheckVerification,
   onResetPendingRegistration,
   onDeleteAccount,
+  onAdminDeleteMember,
+  onAdminClearOtherMembers,
   onContinue,
 }: PortadaSectionProps) {
   const [groupImgError, setGroupImgError] = useState(false);
@@ -73,6 +103,16 @@ export function PortadaSection({
   const [formError, setFormError] = useState('');
   const [verifyNotice, setVerifyNotice] = useState('');
   const [deleteError, setDeleteError] = useState('');
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [confirmClearOthers, setConfirmClearOthers] = useState(false);
+  const [adminNotice, setAdminNotice] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [isAdmin]);
 
   useEffect(() => {
     if (verifiedRedirectEmail !== null && verifiedRedirectEmail !== undefined) {
@@ -318,16 +358,8 @@ export function PortadaSection({
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-yorkPlum/70 pb-4 mb-5">
                   <div>
-                    <p className="text-xs font-semibold text-breonneBlue flex items-center gap-1.5 flex-wrap">
-                      <span>Registro de usuario</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1 text-spaceAngel tabular-nums">
-                        <Users className="w-3.5 h-3.5 text-breonneBlue" />
-                        {registeredCount}{' '}
-                        {registeredCount === 1
-                          ? 'persona registrada'
-                          : 'personas registradas'}
-                      </span>
+                    <p className="text-xs font-semibold text-breonneBlue">
+                      Registro de usuario
                     </p>
                     <h2 className="font-bold text-xl text-spaceAngel">
                       {authMode === 'register'
@@ -621,72 +653,262 @@ export function PortadaSection({
 
         {/* ================= ESTADO VERIFICADO ================= */}
         {isVerified && user && (
-          <div className="max-w-2xl mx-auto bg-yorkPlum/30 border border-tiffanyStone rounded-2xl p-6 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <AvatarBadge
-                  avatarId={user.avatarId}
-                  customPhoto={user.customPhoto}
-                  name={user.name}
-                  size="lg"
-                />
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="font-bold text-lg text-spaceAngel">¡Hola, {user.name}!</h2>
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-moradoOscuro">
-                      <CheckCircle2 className="w-4 h-4 text-calmDay" />
-                      Correo verificado
-                    </span>
+          <div className="max-w-2xl mx-auto space-y-5">
+            <div className="relative overflow-hidden bg-gradient-to-br from-white/90 via-[#F7F6FC]/88 to-[#F2EDFA]/80 backdrop-blur-sm border border-[#D4D9EC] rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+              {/* Marca de agua del logo de Psicología Social en gris muy claro */}
+              <img
+                src={ASSETS.logoPsicologia}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none select-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-40 h-40 sm:w-48 sm:h-48 object-contain grayscale brightness-[0.72] contrast-125 opacity-[0.16]"
+              />
+
+              <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <AvatarBadge
+                    avatarId={user.avatarId}
+                    customPhoto={user.customPhoto}
+                    name={user.name}
+                    size="lg"
+                  />
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="font-bold text-lg text-spaceAngel">¡Hola, {user.name}!</h2>
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-moradoOscuro">
+                        <CheckCircle2 className="w-4 h-4 text-calmDay" />
+                        Correo verificado
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-breonneBlue mt-0.5">
+                      {user.email} <span aria-hidden="true">·</span> {user.role}
+                    </p>
                   </div>
-                  <p className="text-xs sm:text-sm text-breonneBlue mt-0.5">
-                    {user.email} <span aria-hidden="true">·</span> {user.role}
-                  </p>
+                </div>
+                {isAdmin && (
+                  <div className="text-left sm:text-right shrink-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-breonneBlue">
+                      Comunidad registrada
+                    </p>
+                    <p className="text-xl font-extrabold text-spaceAngel tabular-nums flex items-center sm:justify-end gap-1.5">
+                      <Users className="w-4 h-4 text-breonneBlue" />
+                      <span>{registeredCount}</span>
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="relative z-10 pt-5 border-t border-[#DCE3F1] space-y-4">
+                <p className="text-xs sm:text-sm text-spaceAngel/90 leading-relaxed">
+                  Tu cuenta quedó verificada y conectada correctamente. Pulsa{' '}
+                  <strong>Continuar</strong> para pasar a la siguiente página o usa el menú superior.
+                </p>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={onContinue}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-breonneBlue hover:bg-spaceAngel text-white text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    <span>Continuar</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={async () => {
+                      setDeleteError('');
+                      const err = await onDeleteAccount();
+                      if (err) setDeleteError(err);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer disabled:opacity-60"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{isSubmitting ? 'Eliminando...' : 'Eliminar cuenta'}</span>
+                  </button>
+
+                  {deleteError && (
+                    <p className="w-full text-xs font-semibold text-red-600">{deleteError}</p>
+                  )}
                 </div>
               </div>
-              <div className="text-left sm:text-right shrink-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-breonneBlue">
-                  Comunidad registrada
-                </p>
-                <p className="text-xl font-extrabold text-spaceAngel tabular-nums flex items-center sm:justify-end gap-1.5">
-                  <Users className="w-4 h-4 text-breonneBlue" />
-                  <span>{registeredCount}</span>
-                </p>
+            </div>
+
+            {/* Panel de participantes registrados y estado de conexión (solo Admin) */}
+            {isAdmin && (
+              <div className="bg-white/90 backdrop-blur-sm border border-[#D4D9EC] rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E4E9F4]">
+                  <div>
+                    <h3 className="text-sm sm:text-base font-bold text-spaceAngel flex items-center gap-2">
+                      <Users className="w-4 h-4 text-breonneBlue" />
+                      <span>Participantes registrados y conexión</span>
+                    </h3>
+                    <p className="text-xs text-breonneBlue mt-0.5 tabular-nums">
+                      {registeredMembers.length} en la lista ·{' '}
+                      {
+                        registeredMembers.filter(
+                          (m) =>
+                            m.isOnline &&
+                            m.lastSeenAtMs > 0 &&
+                            nowMs - m.lastSeenAtMs < ONLINE_THRESHOLD_MS,
+                        ).length
+                      }{' '}
+                      en línea ahora
+                    </p>
+                  </div>
+
+                  {registeredMembers.some((m) => m.uid !== user.id) && (
+                    <div className="flex items-center gap-2">
+                      {!confirmClearOthers ? (
+                        <button
+                          type="button"
+                          disabled={adminBusy}
+                          onClick={() => {
+                            setAdminNotice('');
+                            setConfirmClearOthers(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 bg-red-50/70 hover:bg-red-100 text-red-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Limpiar registros de prueba</span>
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+                          <span className="text-[11px] font-semibold text-red-700">
+                            ¿Eliminar a los demás registros?
+                          </span>
+                          <button
+                            type="button"
+                            disabled={adminBusy}
+                            onClick={async () => {
+                              setAdminBusy(true);
+                              setAdminNotice('');
+                              try {
+                                await onAdminClearOtherMembers();
+                                setConfirmClearOthers(false);
+                                setAdminNotice(
+                                  'Registros anteriores eliminados de la lista y contador actualizado.',
+                                );
+                              } catch {
+                                setAdminNotice('No se pudieron limpiar los registros.');
+                              } finally {
+                                setAdminBusy(false);
+                              }
+                            }}
+                            className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-60"
+                          >
+                            {adminBusy ? 'Limpiando...' : 'Sí, limpiar'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={adminBusy}
+                            onClick={() => setConfirmClearOthers(false)}
+                            className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {adminNotice && (
+                  <p className="text-xs font-medium text-spaceAngel bg-[#EEF4FB] border border-[#D4D9EC] rounded-lg px-3 py-2">
+                    {adminNotice}
+                  </p>
+                )}
+
+                {registeredMembers.length === 0 ? (
+                  <p className="text-xs sm:text-sm text-breonneBlue py-2">
+                    Aún no hay participantes registrados en la base de datos.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-[#ECEFF7]">
+                    {registeredMembers.map((member) => {
+                      const isSelf = member.uid === user.id;
+                      const isConnected =
+                        isSelf ||
+                        (member.isOnline &&
+                          member.lastSeenAtMs > 0 &&
+                          nowMs - member.lastSeenAtMs < ONLINE_THRESHOLD_MS);
+
+                      return (
+                        <li
+                          key={member.uid}
+                          className="py-2.5 flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <AvatarBadge
+                              avatarId={member.avatarId}
+                              name={member.displayName}
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-bold text-spaceAngel truncate">
+                                {member.displayName}
+                                {isSelf && (
+                                  <span className="ml-1.5 text-[11px] font-semibold text-breonneBlue">
+                                    (Tú · Admin)
+                                  </span>
+                                )}
+                              </p>
+                              <p className="text-[11px] text-breonneBlue truncate">{member.role}</p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3 shrink-0">
+                            <div className="text-right">
+                              <span
+                                className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                                  isConnected ? 'text-emerald-700' : 'text-slate-500'
+                                }`}
+                              >
+                                <span
+                                  className={`w-2 h-2 rounded-full ${
+                                    isConnected ? 'bg-emerald-500' : 'bg-slate-400'
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                                {isConnected ? 'En línea' : 'Desconectado'}
+                              </span>
+                              {!isConnected && (
+                                <p className="text-[10px] text-slate-400">
+                                  {formatRelativeLastSeen(member.lastSeenAtMs, nowMs)}
+                                </p>
+                              )}
+                            </div>
+
+                            {!isSelf && (
+                              <button
+                                type="button"
+                                disabled={adminBusy}
+                                title="Eliminar registro del directorio"
+                                aria-label={`Eliminar registro de ${member.displayName}`}
+                                onClick={async () => {
+                                  setAdminBusy(true);
+                                  setAdminNotice('');
+                                  try {
+                                    await onAdminDeleteMember(member.uid);
+                                  } catch {
+                                    setAdminNotice('No se pudo eliminar ese registro.');
+                                  } finally {
+                                    setAdminBusy(false);
+                                  }
+                                }}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
-            </div>
-
-            <p className="text-xs sm:text-sm text-spaceAngel/90 pt-4 border-t border-tiffanyStone/50 leading-relaxed">
-              Tu cuenta quedó verificada y conectada correctamente. Pulsa{' '}
-              <strong>Continuar</strong> para pasar a la siguiente página o usa el menú superior.
-            </p>
-
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={onContinue}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-breonneBlue hover:bg-spaceAngel text-white text-sm font-semibold transition-colors cursor-pointer"
-              >
-                <span>Continuar</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={async () => {
-                  setDeleteError('');
-                  const err = await onDeleteAccount();
-                  if (err) setDeleteError(err);
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer disabled:opacity-60"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{isSubmitting ? 'Eliminando...' : 'Eliminar cuenta'}</span>
-              </button>
-
-              {deleteError && (
-                <p className="w-full text-xs font-semibold text-red-600">{deleteError}</p>
-              )}
-            </div>
+            )}
           </div>
         )}
       </div>

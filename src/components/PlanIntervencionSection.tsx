@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
   Clock,
   RotateCcw,
-  Target,
 } from 'lucide-react';
 import { PageNavFooter } from './PageNavFooter';
 
@@ -496,19 +494,6 @@ export function PlanIntervencionSection({
       aria-labelledby="plan-heading"
     >
       <div className="max-w-6xl mx-auto">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-breonneBlue hover:text-spaceAngel transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Volver a Documento 1</span>
-          </button>
-          <span className="text-xs font-semibold text-breonneBlue tabular-nums">
-            Página 5 de 7
-          </span>
-        </div>
 
         <header className="text-center max-w-3xl mx-auto mb-10">
           <p className="text-xs sm:text-sm font-semibold tracking-wider text-breonneBlue uppercase mb-1.5">
@@ -526,20 +511,13 @@ export function PlanIntervencionSection({
             su lista de sesiones y consultar el detalle de la que elijas.
           </p>
           <div className="bg-white rounded-2xl border border-tiffanyStone/80 shadow-xs p-5 text-left">
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-lg bg-[#DCEAF7] border border-tiffanyStone/70 flex items-center justify-center text-spaceAngel shrink-0 mt-0.5">
-                <Target className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-breonneBlue mb-1">
-                  Objetivo General
-                </p>
-                <p className="text-sm sm:text-base font-bold text-spaceAngel leading-relaxed">
-                  Reconstruir el tejido social comunitario del sector La Tiama a través de
-                  estrategias psicosociales.
-                </p>
-              </div>
-            </div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-breonneBlue mb-1">
+              Objetivo General
+            </p>
+            <p className="text-sm sm:text-base font-bold text-spaceAngel leading-relaxed">
+              Reconstruir el tejido social comunitario del sector La Tiama a través de
+              estrategias psicosociales.
+            </p>
           </div>
         </header>
 
@@ -551,9 +529,9 @@ export function PlanIntervencionSection({
         </div>
 
         <PageNavFooter
-          prevLabel="Anterior: Documento 1"
+          prevLabel="Anterior"
           onPrev={onBack}
-          nextLabel="Continuar: Conócenos"
+          nextLabel="Siguiente"
           onNext={onContinue}
         />
       </div>

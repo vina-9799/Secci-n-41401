@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   LogOut,
   Menu,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { ASSETS } from '../data/initialData';
@@ -18,16 +19,18 @@ interface NavbarProps {
   notifications: NotificationItem[];
   onMarkAllRead: () => void;
   onOpenPhotoModal: () => void;
+  onOpenAccountModal: () => void;
   onLogout: () => void;
 }
 
 const MENU_ITEMS: { id: PageId; label: string }[] = [
-  { id: 'portada', label: '1–2. Portada y Bienvenida' },
-  { id: 'informacion', label: '3. Información y Croquis' },
-  { id: 'documento1', label: '4. Documento 1' },
-  { id: 'plan', label: '5. Plan de Intervención' },
-  { id: 'conocenos', label: '6. Conócenos' },
-  { id: 'comentarios', label: '7. Foro Comunitario' },
+  { id: 'portada', label: 'Portada y Bienvenida' },
+  { id: 'informacion', label: 'Información y Croquis' },
+  { id: 'documento1', label: 'Trabajo' },
+  { id: 'historiaMiranda', label: 'Historia de la Francisco de Miranda' },
+  { id: 'plan', label: 'Plan de Intervención' },
+  { id: 'conocenos', label: 'Conócenos' },
+  { id: 'comentarios', label: 'Foro' },
 ];
 
 export function Navbar({
@@ -37,6 +40,7 @@ export function Navbar({
   notifications,
   onMarkAllRead,
   onOpenPhotoModal,
+  onOpenAccountModal,
   onLogout,
 }: NavbarProps) {
   const [notifOpen, setNotifOpen] = useState(false);
@@ -188,8 +192,8 @@ export function Navbar({
                 <button
                   type="button"
                   onClick={onLogout}
-                  title="Cerrar sesión"
-                  aria-label="Cerrar sesión"
+                  title="Salir"
+                  aria-label="Salir"
                   className="text-red-200 hover:text-white p-1 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -215,7 +219,7 @@ export function Navbar({
               {menuOpen && (
                 <div className="absolute right-0 mt-2 w-72 bg-white text-spaceAngel rounded-xl shadow-xl border border-tiffanyStone p-3 z-50">
                   <p className="font-bold text-xs text-spaceAngel px-2 pb-2 border-b border-yorkPlum mb-2">
-                    Recorrido del Proyecto
+                    Menú del Proyecto
                   </p>
                   <div className="space-y-1 text-xs">
                     {MENU_ITEMS.map((item) => {
@@ -238,9 +242,32 @@ export function Navbar({
                         </button>
                       );
                     })}
-                    <p className="px-3 pt-2 mt-2 border-t border-yorkPlum text-[11px] text-breonneBlue leading-relaxed">
-                      Navega entre las 7 páginas del proyecto.
-                    </p>
+
+                    <div className="pt-2 mt-2 border-t border-yorkPlum space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenAccountModal();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg font-semibold text-spaceAngel hover:bg-bridalWhite transition-colors flex items-center gap-2 cursor-pointer"
+                      >
+                        <UserCheck className="w-3.5 h-3.5 text-breonneBlue" />
+                        <span>Cuenta</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onLogout();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg font-semibold text-red-600 hover:bg-red-50 transition-colors flex items-center gap-2 cursor-pointer"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Salir</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

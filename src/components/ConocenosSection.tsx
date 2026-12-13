@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, Camera, RotateCcw } from 'lucide-react';
+import { ArrowRight, Camera, RotateCcw } from 'lucide-react';
 import { CONOCENOS_GROUPS } from '../data/initialData';
 import type { GroupCardData } from '../types';
 import { PageNavFooter } from './PageNavFooter';
@@ -175,19 +175,6 @@ export function ConocenosSection({
       aria-labelledby="conocenos-heading"
     >
       <div className="max-w-6xl mx-auto">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-breonneBlue hover:text-spaceAngel transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Volver a Plan de Intervención</span>
-          </button>
-          <span className="text-xs font-semibold text-breonneBlue tabular-nums">
-            Página 6 de 7
-          </span>
-        </div>
 
         <div className="text-center max-w-2xl mx-auto mb-10">
           <p className="text-xs sm:text-sm font-semibold tracking-wider text-breonneBlue uppercase mb-1.5">
@@ -213,9 +200,9 @@ export function ConocenosSection({
         </div>
 
         <PageNavFooter
-          prevLabel="Anterior: Plan de Intervención"
+          prevLabel="Anterior"
           onPrev={onBack}
-          nextLabel="Continuar: Foro Comunitario"
+          nextLabel="Siguiente"
           onNext={onContinue}
         />
       </div>

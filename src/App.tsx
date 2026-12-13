@@ -9,19 +9,27 @@ import {
   type User as FirebaseUser,
 } from 'firebase/auth';
 import {
+  adminClearOtherMemberRecords,
+  adminDeleteMemberRecord,
   auth,
   deleteFirebaseUserAccount,
-  fetchRegisteredCount,
+  detectAuthProvider,
   getFirebaseAuthErrorMessage,
+  isAdminEmail,
   isFirestoreOfflineError,
   loadFirebaseUserProfile,
   signInWithGooglePopup,
+  subscribeToRegisteredCount,
+  subscribeToRegisteredMembers,
   syncFirebaseUserProfile,
   updateFirebaseAvatar,
+  updateFirebaseDisplayName,
+  updateUserPresence,
 } from './firebase';
 import type {
   NotificationItem,
   PageId,
+  RegisteredMemberInfo,
   UserProfile,
   UserRole,
   VipAvailability,
@@ -32,9 +40,14 @@ import { PortadaSection } from './components/PortadaSection';
 import { ConocenosSection } from './components/ConocenosSection';
 import { InformacionSection } from './components/InformacionSection';
 import { Documento1Section } from './components/Documento1Section';
+import { HistoriaMirandaSection } from './components/HistoriaMirandaSection';
 import { PlanIntervencionSection } from './components/PlanIntervencionSection';
 import { ComentariosSection } from './components/ComentariosSection';
-import { PhotoModal } from './components/Modals';
+import { AccountModal, PhotoModal } from './components/Modals';
+import {
+  FooterCommunityBanner,
+  OfflineAuraIllustration,
+} from './components/WatermarkIllustrations';
 
 const DEFAULT_VIP: VipAvailability = {
   showVipSection: true,
@@ -86,6 +99,7 @@ export default function App() {
   const [vipAvailability, setVipAvailability] = useState<VipAvailability>(DEFAULT_VIP);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [verifiedRedirectEmail, setVerifiedRedirectEmail] = useState<string | null>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -96,9 +110,24 @@ export default function App() {
   });
   const [accountDeletedNotice, setAccountDeletedNotice] = useState<string | null>(null);
   const [registeredCount, setRegisteredCount] = useState<number>(0);
+  const [registeredMembers, setRegisteredMembers] = useState<RegisteredMemberInfo[]>([]);
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
   const manualAuthActiveRef = useRef<boolean>(false);
   const inFlightSessionRef = useRef<Map<string, Promise<UserProfile>>>(new Map());
   const offlineSyncCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   const navigateTo = (page: PageId) => {
     setActivePage(page);
@@ -148,7 +177,6 @@ export default function App() {
           emailVerified: true,
           customPhoto: override?.customPhoto ?? draft?.customPhoto ?? prev?.customPhoto,
         }));
-        void fetchRegisteredCount().then(setRegisteredCount);
       } catch {
         // Still offline; will retry when browser signals online
       }
@@ -217,7 +245,6 @@ export default function App() {
         clearPendingDraft(fbUser.uid);
         setUser(finalProfile);
         triggerWelcomeNotification(finalProfile.name);
-        void fetchRegisteredCount().then(setRegisteredCount);
         return finalProfile;
       } catch (err) {
         if (!isFirestoreOfflineError(err)) {
@@ -235,6 +262,7 @@ export default function App() {
           avatarId: override?.avatarId || draft?.avatarId || 'std-01',
           customPhoto: override?.customPhoto ?? draft?.customPhoto,
           emailVerified: true,
+          authProvider: detectAuthProvider(fbUser),
         };
         setUser(fallbackProfile);
         triggerWelcomeNotification(fallbackProfile.name);
@@ -265,8 +293,6 @@ export default function App() {
       window.history.replaceState({}, '', window.location.pathname);
     }
 
-    void fetchRegisteredCount().then(setRegisteredCount);
-
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser || manualAuthActiveRef.current) return;
       try {
@@ -277,6 +303,18 @@ export default function App() {
             typeof reloadErr === 'object' && reloadErr !== null && 'code' in reloadErr
               ? String((reloadErr as { code?: unknown }).code || '')
               : '';
+          if (
+            code === 'auth/user-not-found' ||
+            code === 'auth/user-token-expired' ||
+            code === 'auth/invalid-user-token' ||
+            code === 'auth/user-disabled'
+          ) {
+            clearPendingDraft(fbUser.uid);
+            await signOut(auth).catch(() => undefined);
+            setUser(null);
+            setRegisteredMembers([]);
+            return;
+          }
           if (code !== 'auth/network-request-failed') {
             throw reloadErr;
           }
@@ -295,11 +333,28 @@ export default function App() {
             avatarId: draft?.avatarId || 'std-01',
             customPhoto: draft?.customPhoto,
             emailVerified: false,
+            authProvider: detectAuthProvider(fbUser),
           });
         }
       } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code || '')
+            : '';
+        if (
+          code === 'auth/user-not-found' ||
+          code === 'auth/user-token-expired' ||
+          code === 'auth/invalid-user-token' ||
+          code === 'auth/user-disabled'
+        ) {
+          clearPendingDraft(fbUser.uid);
+          await signOut(auth).catch(() => undefined);
+          setUser(null);
+          setRegisteredMembers([]);
+          return;
+        }
         if (!isFirestoreOfflineError(err)) {
-          console.error('Error checking Firebase auth state:', err);
+          // Avoid noisy error overlays on transient auth/network states
         }
       }
     });
@@ -310,6 +365,54 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Online/Offline presence updates for verified users
+  useEffect(() => {
+    const uid = user?.id;
+    if (!uid || !user?.emailVerified) return;
+
+    void updateUserPresence(uid, document.visibilityState !== 'hidden');
+
+    const handleVisibility = () => {
+      void updateUserPresence(uid, document.visibilityState === 'visible');
+    };
+    const handlePageHide = () => {
+      void updateUserPresence(uid, false);
+    };
+    const heartbeatId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void updateUserPresence(uid, true);
+      }
+    }, 120_000);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.clearInterval(heartbeatId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [user?.id, user?.emailVerified]);
+
+  // Live registered members directory & count ONLY for verified admin accounts
+  useEffect(() => {
+    if (!user?.id || !user?.emailVerified || !isAdminEmail(user.email)) {
+      setRegisteredMembers([]);
+      setRegisteredCount(0);
+      return;
+    }
+
+    const unsubCount = subscribeToRegisteredCount(setRegisteredCount);
+    const unsubMembers = subscribeToRegisteredMembers(
+      setRegisteredMembers,
+      () => setRegisteredMembers([]),
+    );
+    return () => {
+      unsubCount();
+      unsubMembers();
+    };
+  }, [user?.id, user?.email, user?.emailVerified]);
 
   // Re-check Firebase Auth verification automatically when user clicks link on Gmail tab/device
   useEffect(() => {
@@ -388,6 +491,7 @@ export default function App() {
         avatarId: payload.avatarId,
         customPhoto: payload.customPhoto,
         emailVerified: false,
+        authProvider: 'password',
       });
       return null;
     } catch (err) {
@@ -418,6 +522,7 @@ export default function App() {
           avatarId: draft?.avatarId || 'std-01',
           customPhoto: draft?.customPhoto,
           emailVerified: false,
+          authProvider: detectAuthProvider(cred.user),
         });
       }
       return null;
@@ -489,13 +594,18 @@ export default function App() {
   const handleResetPendingRegistration = async () => {
     try {
       if (auth.currentUser) {
-        clearPendingDraft(auth.currentUser.uid);
+        const uid = auth.currentUser.uid;
+        if (auth.currentUser.emailVerified) {
+          await updateUserPresence(uid, false).catch(() => undefined);
+        }
+        clearPendingDraft(uid);
         await signOut(auth);
       }
     } catch {
       // ignore
     }
     setVerifiedRedirectEmail(null);
+    setRegisteredMembers([]);
     setUser(null);
     setNotifications([]);
     navigateTo('portada');
@@ -510,9 +620,9 @@ export default function App() {
       if (uid) clearPendingDraft(uid);
       await signOut(auth).catch(() => {});
       setVerifiedRedirectEmail(null);
+      setRegisteredMembers([]);
       setUser(null);
       setNotifications([]);
-      void fetchRegisteredCount().then(setRegisteredCount);
       setAccountDeletedNotice(
         'La cuenta quedó eliminada automáticamente. Ya puedes registrar ese correo de nuevo.',
       );
@@ -526,6 +636,16 @@ export default function App() {
     }
   };
 
+  const handleAdminDeleteMember = async (targetUid: string): Promise<void> => {
+    const nextCount = await adminDeleteMemberRecord(targetUid);
+    setRegisteredCount(nextCount);
+  };
+
+  const handleAdminClearOtherMembers = async (): Promise<void> => {
+    const nextCount = await adminClearOtherMemberRecords(user?.id);
+    setRegisteredCount(nextCount);
+  };
+
   const handleUpdateAvatar = async (avatarId: string, customPhoto?: string) => {
     if (!user) return;
     if (auth.currentUser && user.id === auth.currentUser.uid) {
@@ -534,7 +654,62 @@ export default function App() {
     }
   };
 
+  const handleUpdateDisplayName = async (newName: string): Promise<string | null> => {
+    if (!user?.id || !auth.currentUser || auth.currentUser.uid !== user.id) {
+      return 'Debes iniciar sesión para modificar tu nombre de usuario.';
+    }
+    try {
+      const result = await updateFirebaseDisplayName(user.id, newName);
+      setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              name: result.name,
+              nameUpdatedAtMs: result.nameUpdatedAtMs,
+            }
+          : prev,
+      );
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : 'No se pudo actualizar tu nombre de usuario.';
+    }
+  };
+
   const isVerified = Boolean(user && user.emailVerified);
+
+  if (isOffline) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center px-6 py-12 text-center text-spaceAngel relative">
+        <div className="max-w-sm w-full space-y-5">
+          <OfflineAuraIllustration />
+          <div className="space-y-2">
+            <h1
+              className="text-2xl sm:text-3xl text-spaceAngel"
+              style={{ fontFamily: 'var(--font-swash)', textWrap: 'balance' }}
+            >
+              Sin conexión a internet
+            </h1>
+            <p className="text-sm text-breonneBlue leading-relaxed">
+              La página no pudo cargar en este momento. Verifica tu conexión para continuar.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (navigator.onLine) {
+                setIsOffline(false);
+              } else {
+                window.location.reload();
+              }
+            }}
+            className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-spaceAngel hover:bg-breonneBlue text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+          >
+            Reintentar conexión
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-transparent text-breonneBlue relative">
@@ -549,6 +724,7 @@ export default function App() {
           setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
         }
         onOpenPhotoModal={() => setPhotoModalOpen(true)}
+        onOpenAccountModal={() => setAccountModalOpen(true)}
         onLogout={handleResetPendingRegistration}
       />
 
@@ -558,6 +734,8 @@ export default function App() {
             user={user}
             vipAvailability={vipAvailability}
             registeredCount={registeredCount}
+            registeredMembers={registeredMembers}
+            isAdmin={Boolean(user?.emailVerified && isAdminEmail(user.email))}
             isSubmitting={isSubmitting}
             verifiedRedirectEmail={verifiedRedirectEmail}
             accountDeletedNotice={accountDeletedNotice}
@@ -568,6 +746,8 @@ export default function App() {
             onCheckVerification={handleCheckVerification}
             onResetPendingRegistration={handleResetPendingRegistration}
             onDeleteAccount={handleDeleteAccount}
+            onAdminDeleteMember={handleAdminDeleteMember}
+            onAdminClearOtherMembers={handleAdminClearOtherMembers}
             onContinue={() => navigateTo('informacion')}
           />
         )}
@@ -580,12 +760,18 @@ export default function App() {
         {isVerified && activePage === 'documento1' && (
           <Documento1Section
             onBack={() => navigateTo('informacion')}
+            onContinue={() => navigateTo('historiaMiranda')}
+          />
+        )}
+        {isVerified && activePage === 'historiaMiranda' && (
+          <HistoriaMirandaSection
+            onBack={() => navigateTo('documento1')}
             onContinue={() => navigateTo('plan')}
           />
         )}
         {isVerified && activePage === 'plan' && (
           <PlanIntervencionSection
-            onBack={() => navigateTo('documento1')}
+            onBack={() => navigateTo('historiaMiranda')}
             onContinue={() => navigateTo('conocenos')}
           />
         )}
@@ -604,8 +790,9 @@ export default function App() {
         )}
       </main>
 
-      <footer className="relative z-10 border-t border-calmDay/30 bg-spaceAngel py-6 px-4 md:px-8 mt-auto">
-        <div className="max-w-5xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-white text-center md:text-left">
+      <footer className="relative z-10 overflow-hidden border-t border-calmDay/30 bg-spaceAngel py-6 px-4 md:px-8 mt-auto">
+        <FooterCommunityBanner />
+        <div className="relative z-10 max-w-5xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-white text-center md:text-left">
           <div className="flex flex-col items-center md:items-start gap-1">
             <a
               href="mailto:seccion41401psicologiasocial@gmail.com"
@@ -627,6 +814,15 @@ export default function App() {
         vipAvailability={vipAvailability}
         onClose={() => setPhotoModalOpen(false)}
         onUpdateAvatar={handleUpdateAvatar}
+      />
+
+      <AccountModal
+        open={accountModalOpen}
+        user={user}
+        onClose={() => setAccountModalOpen(false)}
+        onOpenPhotoModal={() => setPhotoModalOpen(true)}
+        onUpdateDisplayName={handleUpdateDisplayName}
+        onLogout={handleResetPendingRegistration}
       />
     </div>
   );

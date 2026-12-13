@@ -85,12 +85,12 @@ const CROQUIS_POINTS: CroquisPoint[] = [
   },
   {
     id: 'sector-goajiro-miranda',
-    label: 'Sectores El Goajiro y Francisco de Miranda',
-    shortLabel: 'El Goajiro / Fco. Miranda',
+    label: 'Francisco de Miranda',
+    shortLabel: 'Francisco de Miranda',
     layer: 'transito',
-    xPercent: 56,
-    yPercent: 13,
-    coordinatesLabel: 'Tramo Carreras 14, 12 y 11 · Calle 23',
+    xPercent: 13,
+    yPercent: 80,
+    coordinatesLabel: 'Casitas entre segundo tramo de Carrera 14 y sector Paintball',
     defaultNote:
       'Área residencial con trazado principalmente cuadriculado donde conviven zonas consolidadas y espacios con necesidades en servicios públicos.',
   },
@@ -255,6 +255,7 @@ export function LaTiamaCroquis() {
             {visiblePoints.map((pt) => {
               const meta = LAYER_META[pt.layer];
               const isSelected = pt.id === activePoint.id;
+              const isNearLeftEdge = pt.xPercent <= 18;
               return (
                 <button
                   key={pt.id}
@@ -281,6 +282,8 @@ export function LaTiamaCroquis() {
                   </span>
                   <span
                     className={`mt-1 px-1.5 py-0.5 rounded text-[10px] leading-tight whitespace-nowrap shadow-sm border transition-colors ${
+                      isNearLeftEdge ? 'translate-x-7' : ''
+                    } ${
                       isSelected
                         ? 'bg-[#163A5F] text-white border-white font-bold'
                         : 'bg-white/95 text-[#163A5F] border-[#163A5F]/25 font-semibold'

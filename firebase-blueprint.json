@@ -18,6 +18,11 @@
           "minLength": 1,
           "maxLength": 60
         },
+        "nameUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Última fecha en que el usuario cambió su nombre (límite de 1 vez cada 30 días)."
+        },
         "role": {
           "type": "string",
           "description": "Rol o participación dentro de la comunidad.",
@@ -30,6 +35,15 @@
           "minLength": 1,
           "maxLength": 40,
           "pattern": "^(std|vip)-[0-9]{2}$"
+        },
+        "isOnline": {
+          "type": "boolean",
+          "description": "Indica si el participante se encuentra conectado actualmente."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Última marca temporal de actividad validada por el servidor."
         },
         "createdAt": {
           "type": "string",
@@ -82,7 +96,7 @@
     },
     "WallComment": {
       "title": "WallComment",
-      "description": "Mensaje o respuesta publicada por un usuario verificado en el Foro Comunitario (Página 9).",
+      "description": "Mensaje o respuesta publicada por un usuario registrado y verificado en el Foro.",
       "type": "object",
       "properties": {
         "authorUid": {
@@ -174,7 +188,7 @@
     },
     "/comments/{commentId}": {
       "schema": { "$ref": "#/entities/WallComment" },
-      "description": "Mensajes, respuestas y reacciones compartidas del Foro Comunitario."
+      "description": "Mensajes, respuestas y reacciones compartidas del Foro."
     },
     "/stats/{statId}": {
       "schema": { "$ref": "#/entities/CommunityStats" },

@@ -1,4 +1,3 @@
-import { ArrowLeft } from 'lucide-react';
 import { LaTiamaCroquis } from './LaTiamaCroquis';
 import { PageNavFooter } from './PageNavFooter';
 
@@ -36,19 +35,6 @@ export function InformacionSection({ onBack, onContinue }: InformacionSectionPro
       aria-labelledby="informacion-heading"
     >
       <div className="max-w-5xl mx-auto">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-breonneBlue hover:text-spaceAngel transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Volver a Portada</span>
-          </button>
-          <span className="text-xs font-semibold text-breonneBlue tabular-nums">
-            Página 3 de 7
-          </span>
-        </div>
 
         <header className="text-center max-w-3xl mx-auto mb-10">
           <p className="text-xs sm:text-sm font-semibold tracking-wider text-breonneBlue uppercase mb-1.5">
@@ -99,7 +85,7 @@ export function InformacionSection({ onBack, onContinue }: InformacionSectionPro
           <div className="max-w-3xl mx-auto">
             <header className="pb-6 mb-8 border-b border-yorkPlum/70">
               <p className="text-xs uppercase tracking-widest font-semibold text-breonneBlue mb-2">
-                Fundamentación · Psicología Social
+                Fundamentación
               </p>
               <h3
                 className="text-2xl sm:text-3xl font-bold text-spaceAngel"
@@ -164,9 +150,9 @@ export function InformacionSection({ onBack, onContinue }: InformacionSectionPro
         </article>
 
         <PageNavFooter
-          prevLabel="Anterior: Portada"
+          prevLabel="Anterior"
           onPrev={onBack}
-          nextLabel="Continuar: Documento 1"
+          nextLabel="Siguiente"
           onNext={onContinue}
         />
       </div>

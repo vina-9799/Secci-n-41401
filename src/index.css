@@ -60,36 +60,36 @@
 
 .globo {
   position: fixed;
-  width: 58px;
-  height: 58px;
+  width: 64px;
+  height: 64px;
   border-radius: 9999px;
-  background: rgba(218, 194, 235, 0.56);
-  border: 1.5px solid rgba(165, 162, 218, 0.72);
+  background: rgba(255, 255, 255, 0.52);
+  border: 1.5px solid rgba(148, 163, 184, 0.34);
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.85;
+  opacity: 0.88;
   animation: floatOrb 8.5s ease-in-out infinite;
   z-index: 0;
   pointer-events: none;
-  box-shadow: 0 4px 16px rgba(69, 52, 102, 0.12);
+  box-shadow: 0 4px 16px rgba(148, 163, 184, 0.12);
   padding: 8px;
 }
 
 @media (min-width: 768px) {
   .globo {
-    width: 74px;
-    height: 74px;
+    width: 82px;
+    height: 82px;
     padding: 10px;
   }
   .globo-sm {
-    width: 60px;
-    height: 60px;
+    width: 70px;
+    height: 70px;
     padding: 9px;
   }
   .globo-lg {
-    width: 82px;
-    height: 82px;
+    width: 92px;
+    height: 92px;
     padding: 11px;
   }
 }
@@ -143,8 +143,111 @@
   transform: rotateY(180deg);
 }
 
+@keyframes brainFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(1deg);
+  }
+}
+
+@keyframes shadowPulse {
+  0%, 100% {
+    transform: scaleX(1) translateY(0px);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scaleX(0.95) translateY(1px);
+    opacity: 0.56;
+  }
+}
+
+@keyframes characterSway {
+  0%, 100% {
+    transform: translate3d(-3px, 0px, 0) rotate(-1.8deg) scale(0.99);
+  }
+  50% {
+    transform: translate3d(4px, 1px, 0) rotate(2.2deg) scale(1.025);
+  }
+}
+
+@keyframes auraSpinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes auraSpinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes starTwinkle {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.22) rotate(18deg);
+    opacity: 0.55;
+  }
+}
+
+.animate-brain-float {
+  transform-origin: 50% 38%;
+  animation: brainFloat 4.2s ease-in-out infinite;
+}
+
+.animate-shadow-pulse {
+  transform-origin: 50% 91%;
+  animation: shadowPulse 4.2s ease-in-out infinite;
+}
+
+.animate-character-sway {
+  transform-origin: 50% 88%;
+  animation: characterSway 5.4s ease-in-out infinite;
+}
+
+.animate-aura-spin {
+  transform-box: view-box;
+  transform-origin: 160px 135px;
+  animation: auraSpinSlow 22s linear infinite;
+}
+
+.animate-aura-spin-rev {
+  transform-box: view-box;
+  transform-origin: 160px 135px;
+  animation: auraSpinReverse 16s linear infinite;
+}
+
+.animate-star-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: starTwinkle 2.8s ease-in-out infinite;
+}
+
+@media print {
+  body {
+    display: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .globo {
+  .globo,
+  .animate-brain-float,
+  .animate-shadow-pulse,
+  .animate-character-sway,
+  .animate-aura-spin,
+  .animate-aura-spin-rev,
+  .animate-star-twinkle {
     animation: none;
   }
   .pagina-animada {

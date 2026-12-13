@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
-  ArrowLeft,
   CornerDownRight,
   Frown,
   Heart,
+  Lock,
   MessageSquare,
   Send,
   ThumbsDown,
@@ -11,7 +11,9 @@ import {
   X,
 } from 'lucide-react';
 import {
+  auth,
   deleteWallComment,
+  isAdminEmail,
   postWallComment,
   subscribeToWallComments,
   toggleCommentReaction,
@@ -19,6 +21,7 @@ import {
 import type { ReactionType, UserProfile, WallComment } from '../types';
 import { AvatarBadge } from './AvatarBadge';
 import { PageNavFooter } from './PageNavFooter';
+import { ForumBrainCharacter } from './WatermarkIllustrations';
 
 interface ComentariosSectionProps {
   user: UserProfile | null;
@@ -84,6 +87,10 @@ export function ComentariosSection({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!user?.id || !user.emailVerified || !auth.currentUser) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const unsubscribe = subscribeToWallComments(
       (items) => {
@@ -97,7 +104,7 @@ export function ComentariosSection({
       },
     );
     return () => unsubscribe();
-  }, []);
+  }, [user?.id, user?.emailVerified]);
 
   const { rootPosts, repliesByParent } = useMemo(() => {
     const roots: WallComment[] = [];
@@ -207,7 +214,10 @@ export function ComentariosSection({
     }
   };
 
-  const isAdmin = user?.email.toLowerCase() === 'ysamarycsv@gmail.com';
+  const isAdmin = Boolean(user && isAdminEmail(user.email));
+  const canWriteInForum = Boolean(
+    user && user.emailVerified && (user.authProvider === 'password' || isAdmin),
+  );
 
   const renderReactionBar = (item: WallComment) => {
     const counts: Record<ReactionType, number> = { love: 0, dislike: 0, sad: 0 };
@@ -227,10 +237,15 @@ export function ComentariosSection({
             <button
               key={opt.id}
               type="button"
-              disabled={!user || busy}
+              disabled={!canWriteInForum || busy}
               onClick={() => void handleReaction(item, opt.id)}
               aria-pressed={isActive}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+              title={
+                !canWriteInForum
+                  ? 'Solo cuentas registradas y verificadas por correo pueden reaccionar'
+                  : opt.label
+              }
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
                 isActive
                   ? opt.activeClass
                   : 'bg-[#F8FBFF] border-tiffanyStone/70 text-breonneBlue hover:border-spaceAngel hover:text-spaceAngel'
@@ -249,34 +264,17 @@ export function ComentariosSection({
   return (
     <section
       id="comentarios"
-      className="pagina-animada pt-24 pb-16 px-4 md:px-8 relative z-10"
+      className="pagina-animada pt-24 pb-16 px-4 md:px-8 relative z-10 overflow-hidden"
       aria-labelledby="comentarios-heading"
     >
-      <div className="max-w-4xl mx-auto">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-breonneBlue hover:text-spaceAngel transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Volver a Conócenos</span>
-          </button>
-          <span className="text-xs font-semibold text-breonneBlue tabular-nums">
-            Página 7 de 7
-          </span>
-        </div>
-
+      <div className="max-w-4xl mx-auto relative">
         <header className="text-center max-w-2xl mx-auto mb-10">
-          <p className="text-xs sm:text-sm font-semibold tracking-wider text-breonneBlue uppercase mb-1.5">
-            Participación comunitaria · Conversación abierta
-          </p>
           <h2
             id="comentarios-heading"
             className="text-3xl sm:text-4xl text-spaceAngel mb-2"
             style={{ fontFamily: 'var(--font-swash)', textWrap: 'balance' }}
           >
-            Foro Comunitario
+            Foro
           </h2>
           <p className="text-sm sm:text-base text-breonneBlue leading-relaxed">
             Comparte mensajes, responde a tus vecinos o compañeros y reacciona con{' '}
@@ -284,66 +282,88 @@ export function ComentariosSection({
           </p>
         </header>
 
-        {/* Formulario principal del foro */}
-        <div className="bg-[#DCEAF7] rounded-2xl border border-tiffanyStone/80 shadow-md p-5 sm:p-7 mb-7">
-          <form onSubmit={handleCreatePost} className="space-y-4">
-            {user && (
-              <div className="flex items-center gap-3">
-                <AvatarBadge
-                  avatarId={user.avatarId}
-                  customPhoto={user.customPhoto}
-                  name={user.name}
-                  size="md"
+        {/* Formulario principal del foro o aviso para cuentas solo con Google */}
+        {canWriteInForum ? (
+          <div className="bg-[#DCEAF7] rounded-2xl border border-tiffanyStone/80 shadow-md p-5 sm:p-7 mb-7">
+            <form onSubmit={handleCreatePost} className="space-y-4">
+              {user && (
+                <div className="flex items-center gap-3">
+                  <AvatarBadge
+                    avatarId={user.avatarId}
+                    customPhoto={user.customPhoto}
+                    name={user.name}
+                    size="md"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-spaceAngel truncate">{user.name}</p>
+                    <p className="text-xs text-breonneBlue truncate">{user.role}</p>
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="forum-new-message" className="sr-only">
+                  Escribe tu mensaje para el foro
+                </label>
+                <textarea
+                  id="forum-new-message"
+                  rows={3}
+                  maxLength={500}
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder="Inicia una conversación, deja un saludo o comparte tu opinión sobre el proyecto..."
+                  className="input-estilo resize-y min-h-[96px] text-sm"
+                  disabled={!user || submitting}
                 />
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-spaceAngel truncate">{user.name}</p>
-                  <p className="text-xs text-breonneBlue truncate">{user.role}</p>
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-breonneBlue">
+                  <span>Visible para todas las personas verificadas del portal</span>
+                  <span className="tabular-nums font-medium">{message.length} / 500</span>
                 </div>
               </div>
-            )}
 
-            <div>
-              <label htmlFor="forum-new-message" className="sr-only">
-                Escribe tu mensaje para el foro
-              </label>
-              <textarea
-                id="forum-new-message"
-                rows={3}
-                maxLength={500}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder="Inicia una conversación, deja un saludo o comparte tu opinión sobre el proyecto..."
-                className="input-estilo resize-y min-h-[96px] text-sm"
-                disabled={!user || submitting}
-              />
-              <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-breonneBlue">
-                <span>Visible para todas las personas verificadas del portal</span>
-                <span className="tabular-nums font-medium">{message.length} / 500</span>
+              {errorMsg && (
+                <p className="text-xs font-semibold text-red-700 bg-white/90 border border-red-200 rounded-lg px-3 py-2">
+                  {errorMsg}
+                </p>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={!user || submitting || message.trim().length === 0}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-spaceAngel hover:bg-breonneBlue disabled:opacity-50 disabled:pointer-events-none text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>{submitting ? 'Publicando...' : 'Publicar mensaje'}</span>
+                </button>
               </div>
+            </form>
+          </div>
+        ) : (
+          <div className="bg-white/95 rounded-2xl border border-tiffanyStone/80 shadow-sm p-5 sm:p-6 mb-7 flex items-start gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#DCEAF7] border border-tiffanyStone/70 flex items-center justify-center text-spaceAngel shrink-0">
+              <Lock className="w-5 h-5" />
             </div>
-
-            {errorMsg && (
-              <p className="text-xs font-semibold text-red-700 bg-white/90 border border-red-200 rounded-lg px-3 py-2">
-                {errorMsg}
+            <div className="space-y-1">
+              <h3 className="text-sm sm:text-base font-bold text-spaceAngel">
+                Solo lectura en el Foro
+              </h3>
+              <p className="text-xs sm:text-sm text-breonneBlue leading-relaxed">
+                Ingresaste con acceso rápido de Google sin completar el registro y verificación por
+                correo electrónico. Puedes leer las conversaciones del foro, pero para escribir,
+                responder o reaccionar debes cerrar sesión en <strong>Salir</strong> y registrarte
+                con tu correo y clave personal verificada.
               </p>
-            )}
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={!user || submitting || message.trim().length === 0}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-spaceAngel hover:bg-breonneBlue disabled:opacity-50 disabled:pointer-events-none text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-              >
-                <Send className="w-4 h-4" />
-                <span>{submitting ? 'Publicando...' : 'Publicar mensaje'}</span>
-              </button>
             </div>
-          </form>
-        </div>
+          </div>
+        )}
 
-        {/* Hilos de conversación */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2 px-1">
+        {/* Hilos de conversación con marca de agua exclusiva del foro */}
+        <div className="relative space-y-4">
+          <div className="pointer-events-none flex justify-center py-2 z-0">
+            <ForumBrainCharacter />
+          </div>
+          <div className="relative z-10 flex items-center justify-between gap-2 px-1">
             <h3 className="text-sm sm:text-base font-bold text-spaceAngel inline-flex items-center gap-2">
               <MessageSquare className="w-4 h-4 text-breonneBlue" />
               <span>Temas y conversaciones</span>
@@ -355,11 +375,11 @@ export function ComentariosSection({
           </div>
 
           {loading ? (
-            <div className="bg-white rounded-2xl border border-tiffanyStone/75 p-8 text-center text-sm text-breonneBlue">
+            <div className="relative z-10 bg-white/90 rounded-2xl border border-tiffanyStone/75 p-8 text-center text-sm text-breonneBlue">
               Cargando foro...
             </div>
           ) : rootPosts.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-tiffanyStone/75 p-8 text-center">
+            <div className="relative z-10 bg-white/90 rounded-2xl border border-tiffanyStone/75 p-8 text-center">
               <p className="text-sm font-semibold text-spaceAngel mb-1">
                 Aún no hay mensajes en el foro
               </p>
@@ -368,7 +388,7 @@ export function ComentariosSection({
               </p>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="relative z-10 space-y-4">
               {rootPosts.map((post) => {
                 const replies = repliesByParent[post.id] || [];
                 const canDeletePost = Boolean(
@@ -379,7 +399,7 @@ export function ComentariosSection({
                 return (
                   <article
                     key={post.id}
-                    className="bg-white rounded-2xl border border-tiffanyStone/80 shadow-xs p-5 space-y-4"
+                    className="bg-white/95 rounded-2xl border border-tiffanyStone/80 shadow-xs p-5 space-y-4"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
@@ -421,30 +441,32 @@ export function ComentariosSection({
                     <div className="pt-3 border-t border-yorkPlum/60 flex flex-wrap items-center justify-between gap-3">
                       {renderReactionBar(post)}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isReplyingHere) {
-                            setReplyingToId(null);
-                            setReplyText('');
-                          } else {
-                            setReplyingToId(post.id);
-                            setReplyText('');
-                          }
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#DCEAF7]/70 hover:bg-[#DCEAF7] text-spaceAngel text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        <CornerDownRight className="w-3.5 h-3.5" />
-                        <span>
-                          {isReplyingHere
-                            ? 'Cerrar respuesta'
-                            : `Responder (${replies.length})`}
-                        </span>
-                      </button>
+                      {canWriteInForum && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isReplyingHere) {
+                              setReplyingToId(null);
+                              setReplyText('');
+                            } else {
+                              setReplyingToId(post.id);
+                              setReplyText('');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#DCEAF7]/70 hover:bg-[#DCEAF7] text-spaceAngel text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          <CornerDownRight className="w-3.5 h-3.5" />
+                          <span>
+                            {isReplyingHere
+                              ? 'Cerrar respuesta'
+                              : `Responder (${replies.length})`}
+                          </span>
+                        </button>
+                      )}
                     </div>
 
                     {/* Caja para responder a este mensaje */}
-                    {isReplyingHere && (
+                    {canWriteInForum && isReplyingHere && (
                       <form
                         onSubmit={(e) => void handleCreateReply(e, post.id)}
                         className="rounded-xl bg-[#F8FBFF] border border-tiffanyStone/70 p-4 space-y-3"
@@ -558,9 +580,9 @@ export function ComentariosSection({
         </div>
 
         <PageNavFooter
-          prevLabel="Anterior: Conócenos"
+          prevLabel="Anterior"
           onPrev={onBack}
-          nextLabel="Volver a la Portada"
+          nextLabel="Volver al inicio"
           onNext={onGoHome}
         />
       </div>

@@ -33,18 +33,26 @@ service cloud.firestore {
     function isAdmin() {
       return isVerifiedUser() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email == 'ysamarycsv@gmail.com'
+        request.auth.token.email == 'ysamarycsv@gmail.com' ||
+        request.auth.token.email == 'seccion41401psicologiasocial@gmail.com'
+      );
+    }
+
+    function isEmailRegisteredUser() {
+      return isVerifiedUser() && (
+        request.auth.token.firebase.sign_in_provider == 'password' ||
+        isAdmin()
       );
     }
 
     function isValidUserPublicProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'role', 'avatarId', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'role', 'avatarId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'nameUpdatedAt', 'role', 'avatarId', 'isOnline', 'lastSeenAt', 'createdAt', 'updatedAt'])
         && isValidId(data.uid)
-        && data.uid == request.auth.uid
         && data.displayName is string
         && data.displayName.size() >= 1
         && data.displayName.size() <= 60
+        && (!('nameUpdatedAt' in data) || data.nameUpdatedAt is timestamp)
         && data.role is string
         && data.role.size() >= 1
         && data.role.size() <= 60
@@ -52,6 +60,8 @@ service cloud.firestore {
         && data.avatarId.size() >= 1
         && data.avatarId.size() <= 40
         && data.avatarId.matches('^(std|vip)-[0-9]{2}$')
+        && (!('isOnline' in data) || data.isOnline is bool)
+        && (!('lastSeenAt' in data) || data.lastSeenAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -125,20 +135,26 @@ service cloud.firestore {
     }
 
     match /stats/{statId} {
-      allow get: if statId == 'community';
+      allow get: if isSignedIn() && statId == 'community';
       allow list, delete: if false;
       allow create: if isVerifiedUser()
         && statId == 'community'
         && isValidCommunityStats(incoming())
-        && incoming().registeredCount == 1
         && incoming().updatedAt == request.time
-        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
+        && (
+          (
+            incoming().registeredCount == 1 &&
+            existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+          ) ||
+          isAdmin()
+        );
       allow update: if isVerifiedUser()
         && statId == 'community'
         && isValidCommunityStats(incoming())
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'updatedAt'])
         && (
+          isAdmin() ||
           (
             incoming().registeredCount == existing().registeredCount + 1 &&
             !exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
@@ -155,13 +171,16 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if false;
+      allow list: if isAdmin() && request.query.limit <= 50;
       allow create: if isVerifiedUser()
         && isValidId(userId)
         && isOwner(userId)
         && isValidUserPublicProfile(incoming())
+        && incoming().uid == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (!('nameUpdatedAt' in incoming()) || incoming().nameUpdatedAt == request.time)
+        && (!('lastSeenAt' in incoming()) || incoming().lastSeenAt == request.time);
       allow update: if isVerifiedUser()
         && isValidId(userId)
         && (isOwner(userId) || isAdmin())
@@ -169,7 +188,22 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'avatarId', 'updatedAt']);
+        && (
+          (
+            incoming().displayName == existing().displayName &&
+            !incoming().diff(existing()).affectedKeys().hasAny(['nameUpdatedAt'])
+          ) ||
+          (
+            incoming().displayName != existing().displayName &&
+            incoming().nameUpdatedAt == request.time &&
+            (
+              !('nameUpdatedAt' in existing()) ||
+              request.time >= existing().nameUpdatedAt + duration.value(30, 'd')
+            )
+          )
+        )
+        && (!incoming().diff(existing()).affectedKeys().hasAny(['lastSeenAt']) || incoming().lastSeenAt == request.time)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'nameUpdatedAt', 'role', 'avatarId', 'isOnline', 'lastSeenAt', 'updatedAt']);
       allow delete: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
 
       match /private/{docId} {
@@ -198,14 +232,14 @@ service cloud.firestore {
     match /comments/{commentId} {
       allow get: if isVerifiedUser() && isValidId(commentId);
       allow list: if isVerifiedUser() && request.query.limit <= 50;
-      allow create: if isVerifiedUser()
+      allow create: if isEmailRegisteredUser()
         && isValidId(commentId)
         && isValidWallComment(incoming())
         && incoming().authorUid == request.auth.uid
         && incoming().reactions.size() == 0
         && incoming().createdAt == request.time
         && (incoming().parentId == '' || exists(/databases/$(database)/documents/comments/$(incoming().parentId)));
-      allow update: if isVerifiedUser()
+      allow update: if isEmailRegisteredUser()
         && isValidId(commentId)
         && isValidWallComment(incoming())
         && isValidReactionUpdate();

@@ -2,6 +2,7 @@ export type PageId =
   | 'portada'
   | 'informacion'
   | 'documento1'
+  | 'historiaMiranda'
   | 'plan'
   | 'conocenos'
   | 'comentarios';
@@ -30,6 +31,8 @@ export interface UserProfile {
   avatarId: string;
   customPhoto?: string;
   emailVerified: boolean;
+  authProvider?: 'password' | 'google' | string;
+  nameUpdatedAtMs?: number;
   registrationOrder?: number;
 }
 
@@ -72,5 +75,15 @@ export interface WallComment {
   parentId: string;
   message: string;
   reactions: Record<string, ReactionType>;
+  createdAtMs: number;
+}
+
+export interface RegisteredMemberInfo {
+  uid: string;
+  displayName: string;
+  role: string;
+  avatarId: string;
+  isOnline: boolean;
+  lastSeenAtMs: number;
   createdAtMs: number;
 }

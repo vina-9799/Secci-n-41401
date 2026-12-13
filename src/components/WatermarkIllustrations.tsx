@@ -75,9 +75,9 @@ export function ForumBrainCharacter() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none flex justify-center my-2 select-none"
+      className="w-full pointer-events-none flex justify-center my-2 select-none"
     >
-      <div className="relative w-[330px] sm:w-[460px] md:w-[540px] max-w-full aspect-square opacity-[0.32]">
+      <div className="relative w-[min(92vw,440px)] sm:w-[580px] md:w-[700px] shrink-0 aspect-square opacity-[0.38]">
         {/* Animated sketchy ground shadow underneath */}
         <img
           src="/assets/psycho/forum-shadow.png"

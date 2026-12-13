@@ -360,7 +360,7 @@ export function ComentariosSection({
 
         {/* Hilos de conversación con marca de agua exclusiva del foro */}
         <div className="relative space-y-4">
-          <div className="pointer-events-none flex justify-center py-2 z-0">
+          <div className="w-full pointer-events-none flex justify-center py-2 z-0">
             <ForumBrainCharacter />
           </div>
           <div className="relative z-10 flex items-center justify-between gap-2 px-1">

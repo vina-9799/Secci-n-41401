@@ -359,32 +359,14 @@ export const PdfDocumentViewer = forwardRef<PdfDocumentViewerHandle, PdfDocument
         triggerShield('Error: La impresión del documento está bloqueada.');
       };
 
-      const handleVisibilityChange = () => {
-        if (document.visibilityState === 'hidden') {
-          triggerShield(
-            'Contenido oculto por seguridad al cambiar de pestaña o abrir herramientas externas.',
-          );
-        }
-      };
-
-      const handleWindowBlur = () => {
-        triggerShield(
-          'Contenido bloqueado por seguridad al perder el foco (posible captura de pantalla).',
-        );
-      };
-
       window.addEventListener('keydown', handleKeyGuard, true);
       window.addEventListener('keyup', handleKeyGuard, true);
       window.addEventListener('beforeprint', handleBeforePrint);
-      window.addEventListener('blur', handleWindowBlur);
-      document.addEventListener('visibilitychange', handleVisibilityChange);
 
       return () => {
         window.removeEventListener('keydown', handleKeyGuard, true);
         window.removeEventListener('keyup', handleKeyGuard, true);
         window.removeEventListener('beforeprint', handleBeforePrint);
-        window.removeEventListener('blur', handleWindowBlur);
-        document.removeEventListener('visibilitychange', handleVisibilityChange);
       };
     }, []);
 

@@ -30,6 +30,7 @@ interface InterventionStage {
   stageTitle: string;
   specificObjectiveTitle: string;
   specificObjective: string;
+  watermarkImage: string;
   sessions: InterventionSession[];
 }
 
@@ -41,6 +42,7 @@ const INTERVENTION_STAGES: InterventionStage[] = [
     specificObjectiveTitle: 'Objetivo Específico N° 1',
     specificObjective:
       'Sensibilizar a los habitantes de La Tiama sobre la importancia de la cohesión social y la corresponsabilidad vecinal.',
+    watermarkImage: '/assets/aistudio/Gemini_Generated_Image__4__ca24d5a5.jpeg',
     sessions: [
       {
         sessionNumber: 1,
@@ -107,6 +109,7 @@ const INTERVENTION_STAGES: InterventionStage[] = [
     specificObjectiveTitle: 'Objetivo Específico N° 2',
     specificObjective:
       'Fortalecer las habilidades de comunicación asertiva y la integración entre familias y vecinos.',
+    watermarkImage: '/assets/aistudio/Gemini_Generated_Image__3__9ceecde6.jpeg',
     sessions: [
       {
         sessionNumber: 1,
@@ -189,6 +192,7 @@ const INTERVENTION_STAGES: InterventionStage[] = [
     specificObjectiveTitle: 'Objetivo Específico N° 3',
     specificObjective:
       'Potenciar las capacidades de liderazgo y autogestión comunitaria para superar la desesperanza aprendida.',
+    watermarkImage: '/assets/aistudio/Gemini_Generated_Image__2__6124f9b9.jpeg',
     sessions: [
       {
         sessionNumber: 1,
@@ -341,7 +345,19 @@ function StageFlipCard({ stage }: { stage: InterventionStage }) {
             </div>
           </div>
 
-          <div className="pt-4 mt-6 border-t border-yorkPlum/70 flex items-center justify-between gap-3">
+          <div
+            aria-hidden="true"
+            className="flex-1 flex items-center justify-center py-1 pointer-events-none select-none"
+          >
+            <img
+              src={stage.watermarkImage}
+              alt=""
+              draggable={false}
+              className="w-full max-w-[290px] sm:max-w-[330px] aspect-square object-contain grayscale contrast-110 mix-blend-multiply opacity-45"
+            />
+          </div>
+
+          <div className="pt-4 border-t border-yorkPlum/70 flex items-center justify-between gap-3">
             <span className="text-xs font-semibold text-breonneBlue">
               Ver lista de sesiones
             </span>
